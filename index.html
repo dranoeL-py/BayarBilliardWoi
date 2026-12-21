@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a221b">
+  <title>Siapa Bayar Billiard?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { theme: { extend: { colors: { ivory: '#eef3ee', chalk: '#7cc4f5', ball: '#f4c542' } } } };</script>
+  <style>
+    /* Palet "kain meja billiard": hijau felt, biru kapur, kuning bola */
+    body { font-family: 'DM Sans', system-ui, sans-serif; background: #0a221b; background-image: radial-gradient(70rem 40rem at 50% -20%, #1c5a45 0%, transparent 60%); background-attachment: fixed; }
+    .display { font-family: 'Bricolage Grotesque', 'DM Sans', sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+    .panel { background: #0f2f25; border: 1px solid #1d4a3b; border-radius: 1rem; }
+    .in { background: #0a221b; border: 1px solid #24584a; border-radius: .6rem; padding: .55rem .75rem; color: #eef3ee; min-width: 0; width: 100%; }
+    .in:focus-visible, .btn:focus-visible, .chip button:focus-visible { outline: 2px solid #7cc4f5; outline-offset: 2px; }
+    .btn { border: 1px solid #24584a; border-radius: .6rem; padding: .55rem .9rem; font-weight: 600; font-size: .875rem; cursor: pointer; white-space: nowrap; color: #eef3ee; background: transparent; }
+    .btn:hover { background: #173d31; }
+    .btn-main { background: #f4c542; border-color: #f4c542; color: #0a221b; }
+    .btn-main:hover { background: #ffd45f; }
+    .seg button { padding: .5rem .9rem; font-size: .85rem; font-weight: 600; }
+    .seg { display: inline-flex; border: 1px solid #24584a; border-radius: .6rem; overflow: hidden; }
+    .seg button[aria-pressed=true] { background: #7cc4f5; color: #0a221b; }
+    .chip { display: inline-flex; border: 1px solid #24584a; border-radius: 9999px; overflow: hidden; }
+    .chip button { padding: .4rem .75rem; font-size: .875rem; }
+    .chip .x { padding: .4rem .65rem; opacity: .7; border-left: 1px solid #24584a; }
+    .chip.on { background: #7cc4f5; border-color: #7cc4f5; color: #0a221b; }
+    .chip.on .x { border-left-color: #0a221b55; }
+    /* Bola billiard untuk nama giliran bayar */
+    .ball { flex: none; width: 4.5rem; height: 4.5rem; border-radius: 50%; display: grid; place-items: center;
+      background: radial-gradient(circle at 30% 26%, rgba(255,255,255,.55), transparent 38%), #f4c542; box-shadow: inset -6px -8px 14px rgba(0,0,0,.28); }
+    .ball span { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #fff; color: #0a221b; display: grid; place-items: center; font-weight: 700; font-size: 1.2rem; }
+    dialog { background: #0f2f25; color: #eef3ee; border: 1px solid #1d4a3b; border-radius: 1rem; padding: 0; width: min(92vw, 28rem); max-height: 90vh; }
+    dialog::backdrop { background: rgba(3, 12, 9, .7); }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body class="min-h-screen text-ivory antialiased">
+  <main class="max-w-3xl mx-auto px-4 py-6 sm:py-10 space-y-6">
+
+    <header class="flex items-center justify-between gap-3">
+      <h1 class="display text-2xl sm:text-3xl font-bold">Siapa Bayar Billiard?</h1>
+      <div class="flex gap-2">
+        <button id="btn-export" class="btn" type="button">Export</button>
+        <button id="btn-import" class="btn" type="button">Import</button>
+        <input id="file-import" type="file" accept="application/json,.json" class="hidden">
+      </div>
+    </header>
+
+    <!-- Ringkasan cepat -->
+    <section id="summary" class="grid grid-cols-3 gap-3" aria-label="Ringkasan"></section>
+
+    <!-- Rekomendasi giliran bayar + mode + tombol catat sesi -->
+    <section id="hero" class="panel p-5 sm:p-6"></section>
+
+    <!-- Tabel transparan: kenapa urutannya begitu -->
+    <section class="panel p-4 sm:p-5 space-y-3">
+      <h2 class="display text-lg font-bold">Urutan giliran bayar</h2>
+      <p id="how" class="text-sm text-ivory/70"></p>
+      <div id="rank" class="overflow-x-auto"></div>
+      <div id="settle"></div>
+    </section>
+
+    <!-- Pemain -->
+    <section class="panel p-4 sm:p-5 space-y-3">
+      <h2 class="display text-lg font-bold">Pemain</h2>
+      <form id="player-form" class="flex gap-2">
+        <input name="name" class="in" placeholder="Nama teman main" maxlength="30" required aria-label="Nama pemain">
+        <button class="btn btn-main">Tambah</button>
+      </form>
+      <p class="text-xs text-ivory/60">Ketuk nama untuk menandai siapa yang ikut main hari ini. Tanda × untuk menghapus.</p>
+      <div id="players" class="flex flex-wrap gap-2"></div>
+    </section>
+
+    <!-- Riwayat -->
+    <section class="space-y-3">
+      <h2 class="display text-lg font-bold">Riwayat sesi</h2>
+      <div id="history" class="space-y-3"></div>
+    </section>
+
+    <footer id="status" class="text-center text-xs text-ivory/50 pb-6"></footer>
+  </main>
+
+  <!-- Form catat sesi -->
+  <dialog id="dlg" aria-labelledby="dlg-title">
+    <form id="session-form" class="p-5 space-y-3 overflow-y-auto">
+      <h2 id="dlg-title" class="display text-xl font-bold">Catat sesi main</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="text-sm">Tanggal<input type="date" name="date" class="in mt-1" required></label>
+        <label class="text-sm">Nominal (Rp)<input type="number" name="amount" min="1" step="500" inputmode="numeric" class="in mt-1" required></label>
+      </div>
+      <label class="text-sm block">Tempat / meja<input name="place" list="places" class="in mt-1" placeholder="mis. Pro Billiard, meja 3" maxlength="60"></label>
+      <datalist id="places"></datalist>
+      <label class="text-sm block">Yang bayar<select name="payer" class="in mt-1"></select></label>
+      <fieldset class="text-sm">
+        <legend class="mb-1">Yang ikut main (pembagi patungan)</legend>
+        <div id="sf-parts" class="flex flex-wrap gap-x-4 gap-y-2"></div>
+      </fieldset>
+      <label class="text-sm block">Catatan (opsional)<input name="note" class="in mt-1" placeholder="mis. 8-ball, Aldo kalah 3-1" maxlength="120"></label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" class="btn" data-act="close-session">Batal</button>
+        <button class="btn btn-main">Simpan sesi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
